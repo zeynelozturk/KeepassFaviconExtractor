@@ -25,12 +25,10 @@ multiple discovery sources. Extract automatically or optionally search for anoth
 
 ## Installation
 
-- Download a package from [Releases](https://github.com/zeynelozturk/KeepassFaviconExtractor/releases).
-- For the DLL package, extract its ZIP into your KeePass `Plugins` directory. This creates a
-  FaviconExtractor subdirectory containing the plugin and its dependencies.
-- Alternatively, copy the PLGX package's `FaviconExtractor.plgx` file into `Plugins`.
-  Install one format, rather than both copies of the plugin.
-- Restart KeePass.
+1. Download the Favicon Extractor ZIP from [Releases](https://github.com/zeynelozturk/KeepassFaviconExtractor/releases).
+2. Extract the ZIP into your KeePass `Plugins` directory. Keep the included
+   `FaviconExtractor` folder intact so the plugin and its dependencies stay together.
+3. Restart KeePass.
 
 ## Usage
 
