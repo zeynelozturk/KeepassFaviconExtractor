@@ -192,9 +192,9 @@ namespace FaviconExtractor
                 ? "(" + icon.DecodedSize.Value.Width + "×" + icon.DecodedSize.Value.Height + ")"
                 : "(vector / unknown)";
             var item = new ListViewItem(dimensions + Environment.NewLine +
-                (inUse ? "Already in use · " : "") + icon.Candidate.Source, results.Count - 1);
+                (inUse ? "Current icon · " : "") + icon.Candidate.Source, results.Count - 1);
             item.ToolTipText = icon.Candidate.Source + Environment.NewLine + dimensions +
-                (inUse ? Environment.NewLine + "Already in use" : "") +
+                (inUse ? Environment.NewLine + "Current icon" : "") +
                 Environment.NewLine + icon.Candidate.IconUri.AbsoluteUri;
             candidates.Items.Add(item);
             // Adding a result must never change selection or keyboard focus.
@@ -284,7 +284,7 @@ namespace FaviconExtractor
                 details.Text = selected.Candidate.Source + Environment.NewLine +
                     (selected.DecodedSize.HasValue ? "Decoded source: " + selected.DecodedSize.Value.Width + " × " + selected.DecodedSize.Value.Height : "Source: vector / native size unavailable") +
                     Environment.NewLine + "Output: " + source.Width + " × " + source.Height +
-                    (selected.ContentKey == currentKey ? Environment.NewLine + "Already in use" : "");
+                    (selected.ContentKey == currentKey ? Environment.NewLine + "Current icon" : "");
             }
         }
 
