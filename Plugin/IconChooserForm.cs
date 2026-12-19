@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -11,6 +12,7 @@ namespace FaviconExtractor
     {
         private readonly ListView candidates;
         private readonly ComboBox sortOrder;
+        private readonly ContextMenuStrip resultMenu;
         private readonly ImageList thumbnails;
         private readonly PictureBox currentPreview;
         private readonly PictureBox selectedPreview;
@@ -64,6 +66,27 @@ namespace FaviconExtractor
             candidates.SelectedIndexChanged += (_, __) => UpdateSelection();
             candidates.ListViewItemSorter = Comparer<ListViewItem>.Create(CompareResults);
             sortOrder.SelectedIndexChanged += (_, __) => candidates.Sort();
+            resultMenu = new ContextMenuStrip();
+            var copySourceUrl = resultMenu.Items.Add("Copy source URL");
+            copySourceUrl.Click += (_, __) =>
+            {
+                try
+                {
+                    Clipboard.SetText((string)copySourceUrl.Tag);
+                }
+                catch (ExternalException)
+                {
+                    SetStatus("Could not copy the source URL. Try again.");
+                }
+            };
+            candidates.MouseUp += (_, e) =>
+            {
+                if (e.Button != MouseButtons.Right) return;
+                ListViewItem item = candidates.GetItemAt(e.X, e.Y);
+                if (item == null) return;
+                copySourceUrl.Tag = results[item.ImageIndex].Candidate.IconUri.AbsoluteUri;
+                resultMenu.Show(candidates, e.Location);
+            };
             layout.Controls.Add(candidates, 0, 1);
 
             var previewViewport = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
@@ -257,6 +280,7 @@ namespace FaviconExtractor
         {
             if (disposing)
             {
+                resultMenu.Dispose();
                 if (currentPreview.Image != null) { currentPreview.Image.Dispose(); currentPreview.Image = null; }
                 if (selectedPreview.Image != null) { selectedPreview.Image.Dispose(); selectedPreview.Image = null; }
                 thumbnails.Dispose();
