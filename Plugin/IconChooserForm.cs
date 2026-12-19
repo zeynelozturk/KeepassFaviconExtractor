@@ -10,6 +10,7 @@ namespace FaviconExtractor
     internal sealed class IconChooserForm : Form
     {
         private readonly ListView candidates;
+        private readonly ComboBox sortOrder;
         private readonly ImageList thumbnails;
         private readonly PictureBox currentPreview;
         private readonly PictureBox selectedPreview;
@@ -46,12 +47,23 @@ namespace FaviconExtractor
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var heading = new Label { Text = string.IsNullOrWhiteSpace(title) ? "(untitled)" : title, Dock = DockStyle.Fill, AutoEllipsis = true };
             layout.Controls.Add(heading, 0, 0);
-            layout.SetColumnSpan(heading, 2);
+            sortOrder = new ComboBox
+            {
+                AccessibleName = "Sort icons",
+                Dock = DockStyle.Top,
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                TabIndex = 0
+            };
+            sortOrder.Items.AddRange(new[] { "Best match", "Largest first" });
+            sortOrder.SelectedIndex = 0;
+            layout.Controls.Add(sortOrder, 1, 0);
 
             thumbnails = new ImageList { ImageSize = new Size(32, 32), ColorDepth = ColorDepth.Depth32Bit };
             candidates = new ListView { Dock = DockStyle.Fill, View = View.LargeIcon, MultiSelect = false,
-                HideSelection = false, LargeImageList = thumbnails, ShowItemToolTips = true, TabIndex = 0 };
+                HideSelection = false, LargeImageList = thumbnails, ShowItemToolTips = true, TabIndex = 1 };
             candidates.SelectedIndexChanged += (_, __) => UpdateSelection();
+            candidates.ListViewItemSorter = Comparer<ListViewItem>.Create(CompareResults);
+            sortOrder.SelectedIndexChanged += (_, __) => candidates.Sort();
             layout.Controls.Add(candidates, 0, 1);
 
             var previewViewport = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
@@ -95,9 +107,9 @@ namespace FaviconExtractor
 
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
-            cancelButton = new Button { Text = "Cancel", AutoSize = true, TabIndex = 2 };
+            cancelButton = new Button { Text = "Cancel", AutoSize = true, TabIndex = 1 };
             cancelButton.Click += (_, __) => Close();
-            useButton = new Button { Text = "&Use selected icon", AutoSize = true, Enabled = false, TabIndex = 1 };
+            useButton = new Button { Text = "&Use selected icon", AutoSize = true, Enabled = false, TabIndex = 0 };
             useButton.Click += (_, __) => ApplySelectedIcon();
             candidates.DoubleClick += (_, __) => ApplySelectedIcon();
             // Deliberately no AcceptButton: Enter while discovery is loading cannot apply an icon.
@@ -149,6 +161,24 @@ namespace FaviconExtractor
             if (!IsDisposed && !applying) status.Text = text;
         }
 
+        private int CompareResults(ListViewItem left, ListViewItem right)
+        {
+            if (sortOrder.SelectedIndex == 1)
+            {
+                int sizeOrder = GetUsableSize(results[right.ImageIndex]).CompareTo(
+                    GetUsableSize(results[left.ImageIndex]));
+                if (sizeOrder != 0) return sizeOrder;
+            }
+
+            return left.ImageIndex.CompareTo(right.ImageIndex);
+        }
+
+        private static int GetUsableSize(PreparedIcon icon)
+        {
+            Size? size = icon.DecodedSize;
+            return size.HasValue ? Math.Min(size.Value.Width, size.Value.Height) : 0;
+        }
+
         public void CompleteSearch(AlternativeIconSearchResult result)
         {
             if (IsDisposed || applying) return;
@@ -170,13 +200,14 @@ namespace FaviconExtractor
             useButton.Enabled = false;
             cancelButton.Enabled = false;
             candidates.Enabled = false;
+            sortOrder.Enabled = false;
             status.Text = "Applying selected icon…";
             completion.TrySetResult(selected);
         }
 
         private PreparedIcon GetSelected()
         {
-            return candidates.SelectedIndices.Count == 1 ? results[candidates.SelectedIndices[0]] : null;
+            return candidates.SelectedItems.Count == 1 ? results[candidates.SelectedItems[0].ImageIndex] : null;
         }
 
         public void StopSearchProgress()
