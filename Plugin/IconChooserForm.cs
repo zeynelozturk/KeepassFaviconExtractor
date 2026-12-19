@@ -98,18 +98,8 @@ namespace FaviconExtractor
             cancelButton = new Button { Text = "Cancel", AutoSize = true, TabIndex = 2 };
             cancelButton.Click += (_, __) => Close();
             useButton = new Button { Text = "&Use selected icon", AutoSize = true, Enabled = false, TabIndex = 1 };
-            useButton.Click += (_, __) =>
-            {
-                PreparedIcon selected = GetSelected();
-                if (selected == null || selected.ContentKey == currentKey) return;
-                applying = true;
-                StopSearchProgress();
-                useButton.Enabled = false;
-                cancelButton.Enabled = false;
-                candidates.Enabled = false;
-                status.Text = "Applying selected icon…";
-                completion.TrySetResult(selected);
-            };
+            useButton.Click += (_, __) => ApplySelectedIcon();
+            candidates.DoubleClick += (_, __) => ApplySelectedIcon();
             // Deliberately no AcceptButton: Enter while discovery is loading cannot apply an icon.
             CancelButton = cancelButton;
             buttons.Controls.Add(cancelButton);
@@ -169,6 +159,19 @@ namespace FaviconExtractor
                 : "No distinct alternative was found. The current icon has been kept.";
             if (result.TimedOut) status.Text += " Search time limit reached; available results can still be used.";
             else if (result.FailedSources > 0) status.Text += " Some sources could not be loaded.";
+        }
+
+        private void ApplySelectedIcon()
+        {
+            PreparedIcon selected = GetSelected();
+            if (selected == null || selected.ContentKey == currentKey) return;
+            applying = true;
+            StopSearchProgress();
+            useButton.Enabled = false;
+            cancelButton.Enabled = false;
+            candidates.Enabled = false;
+            status.Text = "Applying selected icon…";
+            completion.TrySetResult(selected);
         }
 
         private PreparedIcon GetSelected()
