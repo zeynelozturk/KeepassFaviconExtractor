@@ -26,13 +26,25 @@ namespace FaviconExtractor
         private readonly List<Image> thumbnailImages = new List<Image>();
         private readonly TaskCompletionSource<PreparedIcon> completion = new TaskCompletionSource<PreparedIcon>(TaskCreationOptions.RunContinuationsAsynchronously);
         private bool applying;
+        private readonly Size savedSize;
+        private Size openingSize;
 
         public Task<PreparedIcon> Completion { get { return completion.Task; } }
+        public Size? ResizedWindowSize
+        {
+            get
+            {
+                Size normalSize = WindowState == FormWindowState.Normal ? Size : RestoreBounds.Size;
+                return normalSize != openingSize && normalSize.Width > 0 && normalSize.Height > 0
+                    ? (Size?)normalSize : null;
+            }
+        }
 
         // The form owns all preview images; results contain only bytes and metadata.
-        public IconChooserForm(string title, Image currentImage, string currentContentKey)
+        public IconChooserForm(string title, Image currentImage, string currentContentKey, Size savedSize = default(Size))
         {
             currentKey = currentContentKey;
+            this.savedSize = savedSize;
             Text = "Choose another icon";
             AutoScaleMode = AutoScaleMode.Font;
             ClientSize = new Size(760, 566);
@@ -147,10 +159,19 @@ namespace FaviconExtractor
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
-            // CenterParent alone does not center this modeless owned window.
-            // Center explicitly after WinForms has applied layout and DPI scaling.
-            if (StartPosition == FormStartPosition.CenterParent && Owner != null)
-                CenterToParent();
+            Rectangle workArea = Screen.FromControl(Owner ?? this).WorkingArea;
+            MinimumSize = new Size(Math.Min(MinimumSize.Width, workArea.Width),
+                Math.Min(MinimumSize.Height, workArea.Height));
+            Size desiredSize = savedSize.Width > 0 && savedSize.Height > 0 ? savedSize : Size;
+            Size = new Size(Math.Min(desiredSize.Width, workArea.Width),
+                Math.Min(desiredSize.Height, workArea.Height));
+
+            // Center the modeless window after WinForms has applied DPI scaling.
+            if (Owner != null) CenterToParent();
+            Location = new Point(
+                Math.Max(workArea.Left, Math.Min(Left, workArea.Right - Width)),
+                Math.Max(workArea.Top, Math.Min(Top, workArea.Bottom - Height)));
+            openingSize = Size;
         }
 
         public void AddResult(PreparedIcon icon)

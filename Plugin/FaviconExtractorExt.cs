@@ -19,6 +19,8 @@ namespace FaviconExtractor
 {
     public sealed class FaviconExtractorExt : Plugin
     {
+        private const string ChooserWidthKey = "FaviconExtractor.IconChooser.Width";
+        private const string ChooserHeightKey = "FaviconExtractor.IconChooser.Height";
         private IPluginHost host;
         private readonly FaviconWorkflowServices workflows;
 
@@ -308,10 +310,24 @@ namespace FaviconExtractor
                     else if ((int)entry.IconId < mainWindow.ClientIcons.Images.Count)
                         currentImage = new Bitmap(mainWindow.ClientIcons.Images[(int)entry.IconId]);
 
-                    form = new IconChooserForm(entry.Strings.ReadSafe(PwDefs.TitleField), currentImage, currentContentKey);
+                    var config = host.CustomConfig;
+                    long width = config.GetLong(ChooserWidthKey, 0);
+                    long height = config.GetLong(ChooserHeightKey, 0);
+                    Size savedSize = width > 0 && width <= int.MaxValue && height > 0 && height <= int.MaxValue
+                        ? new Size((int)width, (int)height) : Size.Empty;
+                    form = new IconChooserForm(entry.Strings.ReadSafe(PwDefs.TitleField), currentImage, currentContentKey, savedSize);
                     form.Icon = GetDialogIcon();
                     activeIconChooser = form;
-                    form.FormClosed += (_, __) => lifetime.Cancel();
+                    form.FormClosed += (_, __) =>
+                    {
+                        Size? resized = form.ResizedWindowSize;
+                        if (resized.HasValue)
+                        {
+                            config.SetLong(ChooserWidthKey, resized.Value.Width);
+                            config.SetLong(ChooserHeightKey, resized.Value.Height);
+                        }
+                        lifetime.Cancel();
+                    };
                     form.Show(mainWindow);
                     Uri directImageUri;
                     bool directImage = TryGetDirectImageUrl(url, out directImageUri);
