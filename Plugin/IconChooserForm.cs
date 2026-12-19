@@ -52,25 +52,39 @@ namespace FaviconExtractor
             StartPosition = FormStartPosition.CenterParent;
             MinimizeBox = false;
 
-            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 2, RowCount = 4 };
+            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 2, RowCount = 5 };
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 220));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 60));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var heading = new Label { Text = string.IsNullOrWhiteSpace(title) ? "(untitled)" : title, Dock = DockStyle.Fill, AutoEllipsis = true };
             layout.Controls.Add(heading, 0, 0);
+            layout.SetColumnSpan(heading, 2);
+
+            var sortControls = new TableLayoutPanel
+            {
+                AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Anchor = AnchorStyles.Left, Margin = Padding.Empty, ColumnCount = 2, RowCount = 1,
+                TabIndex = 0
+            };
+            sortControls.Controls.Add(new Label
+            {
+                Text = "Sort by", AutoSize = true, Anchor = AnchorStyles.Left, TabIndex = 0
+            }, 0, 0);
             sortOrder = new ComboBox
             {
                 AccessibleName = "Sort icons",
-                Dock = DockStyle.Top,
+                Width = 140,
                 DropDownStyle = ComboBoxStyle.DropDownList,
-                TabIndex = 0
+                TabIndex = 1
             };
             sortOrder.Items.AddRange(new[] { "Best match", "Largest first" });
             sortOrder.SelectedIndex = 0;
-            layout.Controls.Add(sortOrder, 1, 0);
+            sortControls.Controls.Add(sortOrder, 1, 0);
+            layout.Controls.Add(sortControls, 0, 1);
 
             thumbnails = new ImageList { ImageSize = new Size(32, 32), ColorDepth = ColorDepth.Depth32Bit };
             candidates = new ListView { Dock = DockStyle.Fill, View = View.LargeIcon, MultiSelect = false,
@@ -99,7 +113,7 @@ namespace FaviconExtractor
                 copySourceUrl.Tag = results[item.ImageIndex].Candidate.IconUri.AbsoluteUri;
                 resultMenu.Show(candidates, e.Location);
             };
-            layout.Controls.Add(candidates, 0, 1);
+            layout.Controls.Add(candidates, 0, 2);
 
             var previewViewport = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
             var previews = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true,
@@ -127,7 +141,7 @@ namespace FaviconExtractor
             details = new Label { Dock = DockStyle.Fill, AutoSize = true };
             previews.Controls.Add(details, 0, 6);
             previewViewport.Controls.Add(previews);
-            layout.Controls.Add(previewViewport, 1, 1);
+            layout.Controls.Add(previewViewport, 1, 2);
             status = new Label { Text = "Searching for icons…", Dock = DockStyle.Fill };
             searchProgressBar = new ProgressBar { Dock = DockStyle.Fill, Style = ProgressBarStyle.Marquee,
                 MarqueeAnimationSpeed = 30, TabStop = false, Margin = new Padding(0, 0, 0, 6) };
@@ -137,7 +151,7 @@ namespace FaviconExtractor
             searchStatus.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             searchStatus.Controls.Add(searchProgressBar, 0, 0);
             searchStatus.Controls.Add(status, 0, 1);
-            layout.Controls.Add(searchStatus, 0, 2);
+            layout.Controls.Add(searchStatus, 0, 3);
             layout.SetColumnSpan(searchStatus, 2);
 
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true,
@@ -151,7 +165,7 @@ namespace FaviconExtractor
             CancelButton = cancelButton;
             buttons.Controls.Add(cancelButton);
             buttons.Controls.Add(useButton);
-            layout.Controls.Add(buttons, 0, 3);
+            layout.Controls.Add(buttons, 0, 4);
             layout.SetColumnSpan(buttons, 2);
             Controls.Add(layout);
         }
