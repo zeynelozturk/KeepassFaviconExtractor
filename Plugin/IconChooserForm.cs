@@ -238,7 +238,7 @@ namespace FaviconExtractor
             }
 
             status.Text = hasAlternative
-                ? results.Count + " distinct icons found. Select one, then choose Use selected icon."
+                ? "Select an alternative, then choose Use selected icon."
                 : "No alternative icons found. Your current icon was kept.";
         }
 

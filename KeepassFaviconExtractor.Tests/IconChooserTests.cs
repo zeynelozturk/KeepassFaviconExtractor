@@ -278,7 +278,7 @@ namespace FaviconExtractor
                     Assert.IsTrue(button.Parent.ClientRectangle.Contains(button.Bounds),
                         "Apply button must fit inside its panel: " + button.Bounds + " within " + button.Parent.ClientRectangle);
                     var details = Field<Label>(form, "details");
-                    details.Text = "html-link\nDecoded source: 256 × 256\nOutput: 128 × 128\nAlready in use";
+                    details.Text = "html-link\nDecoded source: 256 × 256\nOutput: 128 × 128\nCurrent icon";
                     Assert.IsTrue(details.Height >= details.PreferredHeight, "Decoded and output dimensions must fit");
                     string qaDirectory = Environment.GetEnvironmentVariable("FAVICON_CHOOSER_QA_DIR");
                     if (!string.IsNullOrEmpty(qaDirectory))
