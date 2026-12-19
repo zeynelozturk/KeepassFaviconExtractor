@@ -116,7 +116,7 @@ namespace FaviconExtractor
             previews.Controls.Add(details, 0, 6);
             previewViewport.Controls.Add(previews);
             layout.Controls.Add(previewViewport, 1, 1);
-            status = new Label { Text = "Searching for icons…", Dock = DockStyle.Fill, AutoEllipsis = true };
+            status = new Label { Text = "Searching for icons…", Dock = DockStyle.Fill };
             searchProgressBar = new ProgressBar { Dock = DockStyle.Fill, Style = ProgressBarStyle.Marquee,
                 MarqueeAnimationSpeed = 30, TabStop = false, Margin = new Padding(0, 0, 0, 6) };
             var searchStatus = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
@@ -207,11 +207,18 @@ namespace FaviconExtractor
             if (IsDisposed || applying) return;
             StopSearchProgress();
             bool hasAlternative = results.Exists(r => r.ContentKey != currentKey);
+            if (result.TimedOut || result.FailedSources > 0)
+            {
+                string reason = result.TimedOut ? "Search timed out." : "Some sources couldn’t be checked.";
+                status.Text = hasAlternative
+                    ? "Search incomplete. " + reason + " You can still choose an alternative."
+                    : "Search incomplete. " + reason + " No alternative was found. Your current icon was kept.";
+                return;
+            }
+
             status.Text = hasAlternative
                 ? results.Count + " distinct icons found. Select one, then choose Use selected icon."
-                : "No distinct alternative was found. The current icon has been kept.";
-            if (result.TimedOut) status.Text += " Search time limit reached; available results can still be used.";
-            else if (result.FailedSources > 0) status.Text += " Some sources could not be loaded.";
+                : "No alternative icons found. Your current icon was kept.";
         }
 
         private void ApplySelectedIcon()
