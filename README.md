@@ -15,13 +15,17 @@ multiple discovery sources. Extract automatically or optionally search for anoth
 - Can download Android app icons from `androidapp://` URLs or the `AndroidApp1` / `AndroidApp` fields.
 - Raster icons are stored on a square canvas up to 128 × 128 pixels. Smaller raster images
   are not upscaled; non-square images are padded. SVG icons are rendered to 128 × 128 pixels.
-- Live extraction status and diagnostics windows.
+- Live extraction status.
 - Multiple selection support for batch extraction.
 - Optional icon chooser for a single website entry, with equal-size current/selected previews,
   image dimensions, and distinct prepared results as they become available.
 - "Download missing icons" feature for eligible entries in a database.
 - Reuses matching stored icons to avoid adding duplicate copies.
-- Diagnostics window allows you to check if extension is working properly.
+- New icons are named after the website hostname or Android package by default.
+  Named icons require KDBX 4.1 and may upgrade older databases when saved.
+  To preserve compatibility, turn off automatic naming under **Favicon Extractor → Options → General**
+  before extracting icons. This setting applies to all databases.
+- **Options → Diagnostics** shows the naming setting and lets you run live provider checks.
 
 ## Installation
 

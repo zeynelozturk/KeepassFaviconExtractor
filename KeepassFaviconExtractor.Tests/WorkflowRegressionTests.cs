@@ -338,6 +338,56 @@ namespace FaviconExtractor
         }
 
         [TestMethod]
+        public void Options_DefaultsOnAndDisablesNamingForDirectImages()
+        {
+            Sta(() =>
+            {
+                using (var f = new Fixture())
+                using (var menu = f.Plugin.GetMenuItem(PluginMenuType.Main))
+                {
+                    var items = menu.DropDownItems.Cast<ToolStripItem>().Select(item => item.Text).ToList();
+                    CollectionAssert.Contains(items, "Options…");
+                    CollectionAssert.DoesNotContain(items, "Diagnostics");
+                    var config = Field<IPluginHost>(f.Plugin, "host").CustomConfig;
+                    const string key = FaviconExtractorExt.AutoNameKey;
+                    string original = config.GetString(key);
+                    try
+                    {
+                        config.SetString(key, null);
+                        using (var form = f.Plugin.CreateOptionsForm())
+                        {
+                            var tabs = form.Controls.OfType<TabControl>().Single();
+                            Assert.AreEqual("General", tabs.TabPages[0].Text);
+                            Assert.AreEqual("Diagnostics", tabs.TabPages[1].Text);
+                            var naming = tabs.TabPages[0].Controls.OfType<CheckBox>().Single();
+                            var status = tabs.TabPages[1].Controls.OfType<FlowLayoutPanel>().Single()
+                                .Controls.OfType<Label>().Single();
+                            Assert.IsTrue(naming.Checked);
+                            StringAssert.Contains(status.Text, "enabled");
+                            naming.Checked = false;
+                            StringAssert.Contains(status.Text, "disabled");
+                            Assert.AreEqual("", tabs.TabPages[1].Controls.OfType<TextBox>().Single().Text);
+                        }
+                        using (var form = f.Plugin.CreateOptionsForm())
+                        {
+                            var tabs = form.Controls.OfType<TabControl>().Single();
+                            Assert.IsFalse(tabs.TabPages[0].Controls.OfType<CheckBox>().Single().Checked);
+                        }
+                        f.Select(f.Entry("direct", "https://img.example.test/icon.png"));
+                        using (var status = f.StartExtraction())
+                        {
+                            PumpUntil(() => !Field<bool>(f.Plugin, "isExtractRunning"));
+                            var icon = f.Database.CustomIcons.Single();
+                            Assert.AreEqual(string.Empty, icon.Name);
+                            Assert.IsFalse(icon.LastModificationTime.HasValue);
+                        }
+                    }
+                    finally { config.SetString(key, original); }
+                }
+            });
+        }
+
+        [TestMethod]
         public void AutomaticExtraction_UsesRankedFallbackAndKeepsThreeSecondCountdown()
         {
             Sta(() =>
@@ -394,6 +444,7 @@ namespace FaviconExtractor
                     {
                         PumpUntil(() => !Field<bool>(f.Plugin, "isExtractRunning"));
                         Assert.IsFalse(target.CustomIconUuid.IsZero);
+                        Assert.AreEqual("example.test", f.Database.CustomIcons.Single().Name);
                         Assert.AreEqual(1, rescueCalls);
                         CollectionAssert.AreEqual(new[] { "/broken.png", "/rescue.png" }, calls);
                         StringAssert.Contains(Field<TextBox>(status, "outputTextBox").Text, "Assigned from rescue candidate");

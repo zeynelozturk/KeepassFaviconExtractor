@@ -19,6 +19,9 @@ namespace FaviconExtractor
 {
     public sealed class FaviconExtractorExt : Plugin
     {
+        internal const string AutoNameKey = "FaviconExtractor.AutoNameIcons";
+        private bool AutoNameIcons => host.CustomConfig.GetBool(AutoNameKey, true);
+
         private const string ChooserWidthKey = "FaviconExtractor.IconChooser.Width";
         private const string ChooserHeightKey = "FaviconExtractor.IconChooser.Height";
         private IPluginHost host;
@@ -83,7 +86,7 @@ namespace FaviconExtractor
                     chooseItem.ToolTipText = "Select one entry with an HTTP/HTTPS website or image URL. Android-only entries use automatic extraction.";
                 };
                 root.DropDownItems.Add(CreateMenuItem("Download missing database favicons...", OnDownloadMissingFaviconsClick));
-                root.DropDownItems.Add(CreateMenuItem("Diagnostics", OnDiagnosticsMenuItemClick));
+                root.DropDownItems.Add(CreateMenuItem("Options…", OnOptionsClick));
                 return root;
             }
 
@@ -338,6 +341,7 @@ namespace FaviconExtractor
                     if (selected == null || lifetime.IsCancellationRequested) return;
                     if (!TryValidateRunContext(database, out reason)) throw new InvalidOperationException(reason);
                     target.Validate();
+                    string iconName = AutoNameIcons ? new Uri(url).Host : null;
                     // Preserve the existing off-UI-thread assignment workaround.
                     await Task.Run(() =>
                     {
@@ -345,7 +349,7 @@ namespace FaviconExtractor
                         {
                             lifetime.Token.ThrowIfCancellationRequested();
                             target.Validate();
-                            KeePassIconAssigner.AssignNormalizedPngToEntry(database, entry, selected.PngBytes, new Uri(url).Host);
+                            KeePassIconAssigner.AssignNormalizedPngToEntry(database, entry, selected.PngBytes, iconName);
                         }
                     }, lifetime.Token);
                     if (!isShuttingDown && database.IsOpen) RefreshEntryListIcons(entry);
@@ -1054,7 +1058,7 @@ namespace FaviconExtractor
             }
 
             onStatus?.Invoke("Downloading and assigning icon...");
-            string iconName = Uri.TryCreate(entryUrl, UriKind.Absolute, out Uri lookupUri)
+            string iconName = AutoNameIcons && Uri.TryCreate(entryUrl, UriKind.Absolute, out Uri lookupUri)
                 ? lookupUri.Host
                 : null;
 
@@ -1155,72 +1159,21 @@ namespace FaviconExtractor
             return true;
         }
 
-        private async void OnDiagnosticsMenuItemClick(object sender, EventArgs e)
+        private void OnOptionsClick(object sender, EventArgs e)
         {
-            if (host == null || host.MainWindow == null)
+            if (host == null || isShuttingDown) return;
+
+            using (var form = CreateOptionsForm())
             {
-                MessageBox.Show(
-                    "Plugin host is not available.",
-                    "FaviconExtractor",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning);
-                return;
+                form.Icon = GetDialogIcon();
+                form.ShowDialog(host.MainWindow);
             }
+        }
 
-            DiagnosticsProgressForm diagnosticsForm = new DiagnosticsProgressForm();
-            Icon windowIcon = GetDialogIcon();
-            if (windowIcon != null)
-            {
-                diagnosticsForm.Icon = windowIcon;
-                diagnosticsForm.ShowIcon = true;
-            }
-
-            diagnosticsForm.PositionNearOwner(host.MainWindow as Form);
-            diagnosticsForm.Show(host.MainWindow);
-
-            try
-            {
-                PwDatabase database = host.Database;
-                string namingStatus = await Task.Run(() => KeePassIconAssigner.DescribeIconNaming(database));
-                diagnosticsForm.AppendLineSafe(namingStatus);
-                diagnosticsForm.AppendLineSafe(string.Empty);
-
-                await FallbackDiagnosticsService
-                    .RunAsync(CancellationToken.None, diagnosticsForm.AppendLineSafe)
-                    .ConfigureAwait(true);
-
-                const string diagnosticAndroidPackage = "com.google.android.youtube";
-                diagnosticsForm.AppendLineSafe(string.Empty);
-                diagnosticsForm.AppendLineSafe("Testing Android app icon lookup for " + diagnosticAndroidPackage + "...");
-                try
-                {
-                    AndroidAppIconProvider.LookupResult androidResult = await AndroidAppIconProvider
-                        .LookupAsync(diagnosticAndroidPackage, CancellationToken.None)
-                        .ConfigureAwait(true);
-
-                    if (androidResult != null && androidResult.Success)
-                    {
-                        diagnosticsForm.AppendLineSafe("Android app icon lookup succeeded.");
-                    }
-                    else
-                    {
-                        diagnosticsForm.AppendLineSafe("Android app icon lookup failed: "
-                            + (androidResult != null && !string.IsNullOrWhiteSpace(androidResult.ErrorMessage)
-                                ? androidResult.ErrorMessage
-                                : "No icon was returned."));
-                    }
-                }
-                catch (Exception ex)
-                {
-                    diagnosticsForm.AppendLineSafe("Android app icon lookup failed with exception: " + ex.Message);
-                }
-
-                diagnosticsForm.MarkCompleted();
-            }
-            catch (Exception ex)
-            {
-                diagnosticsForm.MarkFailed(ex.Message);
-            }
+        internal OptionsForm CreateOptionsForm()
+        {
+            var config = host.CustomConfig;
+            return new OptionsForm(AutoNameIcons, enabled => config.SetBool(AutoNameKey, enabled));
         }
 
         private Icon GetDialogIcon()
@@ -1747,7 +1700,7 @@ namespace FaviconExtractor
             }
 
             ReportStatus(onStatus, "Assigning normalized Android app icon...");
-            string iconName = System.Text.RegularExpressions.Regex.IsMatch(packageName, @"\A[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+\z")
+            string iconName = AutoNameIcons && System.Text.RegularExpressions.Regex.IsMatch(packageName, @"\A[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+\z")
                 ? packageName
                 : null;
             AssignmentExecutionResult assignedResult = await ExecuteAssignNormalizedPngAsync(
@@ -2942,97 +2895,119 @@ namespace FaviconExtractor
             }
         }
 
-        private sealed class DiagnosticsProgressForm : Form
+        internal sealed class OptionsForm : Form
         {
-            private readonly TextBox outputTextBox;
-            private readonly Button closeButton;
-
-            public DiagnosticsProgressForm()
+            private readonly TextBox output = new TextBox
             {
-                Text = "FaviconExtractor Diagnostics";
-                Width = 760;
-                Height = 480;
-                StartPosition = FormStartPosition.Manual;
+                Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill
+            };
+            private readonly Button run = new Button { Text = "Run diagnostics", AutoSize = true };
+            private CancellationTokenSource running;
 
-                outputTextBox = new TextBox();
-                outputTextBox.Multiline = true;
-                outputTextBox.ReadOnly = true;
-                outputTextBox.ScrollBars = ScrollBars.Vertical;
-                outputTextBox.WordWrap = false;
-                outputTextBox.Dock = DockStyle.Fill;
+            internal OptionsForm(bool enabled, Action<bool> save)
+            {
+                Text = "Favicon Extractor Options";
+                StartPosition = FormStartPosition.CenterParent;
+                ShowInTaskbar = false;
+                MinimizeBox = false;
+                AutoScaleMode = AutoScaleMode.Font;
+                ClientSize = new Size(600, 340);
+                MinimumSize = new Size(460, 280);
+                Padding = new Padding(10);
 
-                closeButton = new Button();
-                closeButton.Text = "Close";
-                closeButton.Dock = DockStyle.Bottom;
-                closeButton.Height = 34;
-                closeButton.Enabled = false;
-                closeButton.Click += (_, __) => Close();
+                var tabs = new TabControl { Dock = DockStyle.Fill };
+                var general = new TabPage("General") { Padding = new Padding(12), AutoScroll = true };
+                var diagnostics = new TabPage("Diagnostics") { Padding = new Padding(8) };
+                tabs.TabPages.Add(general);
+                tabs.TabPages.Add(diagnostics);
 
-                Controls.Add(outputTextBox);
-                Controls.Add(closeButton);
+                var naming = new CheckBox
+                {
+                    Text = "Automatically name new icons in all databases",
+                    Checked = enabled, Dock = DockStyle.Top, AutoSize = true
+                };
+                var description = new Label
+                {
+                    Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0),
+                    Text = "Uses the website hostname or Android package name. Existing icons keep their names."
+                        + Environment.NewLine + Environment.NewLine
+                        + "Named icons require KDBX 4.1. Turn this off before downloading icons if you need to keep an older database format."
+                };
+                general.Controls.Add(description);
+                general.Controls.Add(naming);
+
+                var status = new Label { AutoSize = true, Anchor = AnchorStyles.Left };
+                void UpdateStatus()
+                {
+                    status.Text = "Automatic icon naming is " + (naming.Checked ? "enabled." : "disabled.");
+                }
+                UpdateStatus();
+                naming.CheckedChanged += (_, __) =>
+                {
+                    save(naming.Checked);
+                    UpdateStatus();
+                };
+
+                var toolbar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true };
+                toolbar.Controls.Add(run);
+                toolbar.Controls.Add(status);
+                diagnostics.Controls.Add(output);
+                diagnostics.Controls.Add(toolbar);
+                run.Click += RunDiagnostics;
+                FormClosed += (_, __) => running?.Cancel();
+
+                var close = new Button { Text = "Close", AutoSize = true, DialogResult = DialogResult.Cancel };
+                var footer = new FlowLayoutPanel
+                {
+                    Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.RightToLeft,
+                    Padding = new Padding(0, 6, 0, 0)
+                };
+                footer.Controls.Add(close);
+                footer.Controls.Add(new Label { AutoSize = true, Anchor = AnchorStyles.Left, Text = "Changes apply immediately." });
+                CancelButton = close;
+                Controls.Add(tabs);
+                Controls.Add(footer);
             }
 
-            public void PositionNearOwner(Form owner)
+            private async void RunDiagnostics(object sender, EventArgs e)
             {
-                if (owner == null)
+                run.Enabled = false;
+                output.Clear();
+                using (var source = new CancellationTokenSource())
                 {
-                    StartPosition = FormStartPosition.CenterScreen;
-                    return;
+                    running = source;
+                    var token = source.Token;
+                    void Append(string line)
+                    {
+                        if (!token.IsCancellationRequested && !IsDisposed)
+                            output.AppendText(line + Environment.NewLine);
+                    }
+
+                    try
+                    {
+                        IProgress<string> progress = new Progress<string>(Append);
+                        await FallbackDiagnosticsService.RunAsync(token, progress.Report);
+                        token.ThrowIfCancellationRequested();
+                        const string package = "com.google.android.youtube";
+                        Append(string.Empty);
+                        Append("Testing Android app icon lookup for " + package + "...");
+                        var result = await AndroidAppIconProvider.LookupAsync(package, token);
+                        Append(result != null && result.Success ? "Android app icon lookup succeeded."
+                            : "Android app icon lookup failed: " + (string.IsNullOrWhiteSpace(result?.ErrorMessage)
+                                ? "No icon was returned." : result.ErrorMessage));
+                        Append("Diagnostics completed.");
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+                    catch (Exception ex)
+                    {
+                        Append("Diagnostics failed: " + ex.Message);
+                    }
+                    finally
+                    {
+                        running = null;
+                        if (!IsDisposed) run.Enabled = true;
+                    }
                 }
-
-                int x = owner.Left + ((owner.Width - Width) / 2);
-                int y = owner.Top + ((owner.Height - Height) / 2);
-
-                if (x < 0) x = 0;
-                if (y < 0) y = 0;
-
-                Location = new System.Drawing.Point(x, y);
-            }
-
-            public void AppendLineSafe(string line)
-            {
-                if (IsDisposed)
-                {
-                    return;
-                }
-
-                if (InvokeRequired)
-                {
-                    BeginInvoke(new Action<string>(AppendLineSafe), line);
-                    return;
-                }
-
-                outputTextBox.AppendText(line + Environment.NewLine);
-            }
-
-            public void MarkCompleted()
-            {
-                AppendLineSafe(string.Empty);
-                AppendLineSafe("Diagnostics completed.");
-                EnableClosing();
-            }
-
-            public void MarkFailed(string message)
-            {
-                AppendLineSafe(string.Empty);
-                AppendLineSafe("Diagnostics failed: " + message);
-                EnableClosing();
-            }
-
-            private void EnableClosing()
-            {
-                if (IsDisposed)
-                {
-                    return;
-                }
-
-                if (InvokeRequired)
-                {
-                    BeginInvoke(new Action(EnableClosing));
-                    return;
-                }
-
-                closeButton.Enabled = true;
             }
         }
     }
