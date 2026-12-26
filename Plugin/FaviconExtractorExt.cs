@@ -345,7 +345,7 @@ namespace FaviconExtractor
                         {
                             lifetime.Token.ThrowIfCancellationRequested();
                             target.Validate();
-                            KeePassIconAssigner.AssignNormalizedPngToEntry(database, entry, selected.PngBytes);
+                            KeePassIconAssigner.AssignNormalizedPngToEntry(database, entry, selected.PngBytes, new Uri(url).Host);
                         }
                     }, lifetime.Token);
                     if (!isShuttingDown && database.IsOpen) RefreshEntryListIcons(entry);
@@ -1054,6 +1054,9 @@ namespace FaviconExtractor
             }
 
             onStatus?.Invoke("Downloading and assigning icon...");
+            string iconName = Uri.TryCreate(entryUrl, UriKind.Absolute, out Uri lookupUri)
+                ? lookupUri.Host
+                : null;
 
             using (CancellationTokenSource assignmentTimeoutCts = new CancellationTokenSource(FaviconDiscoveryPreferences.AssignmentTimeout))
             using (CancellationTokenSource assignmentCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, assignmentTimeoutCts.Token))
@@ -1064,6 +1067,7 @@ namespace FaviconExtractor
                         targetEntry,
                         result.Candidates,
                         result.PageUri,
+                        iconName,
                         cancellationToken,
                         assignmentCts.Token,
                         new StringBuilder(),
@@ -1176,6 +1180,11 @@ namespace FaviconExtractor
 
             try
             {
+                PwDatabase database = host.Database;
+                string namingStatus = await Task.Run(() => KeePassIconAssigner.DescribeIconNaming(database));
+                diagnosticsForm.AppendLineSafe(namingStatus);
+                diagnosticsForm.AppendLineSafe(string.Empty);
+
                 await FallbackDiagnosticsService
                     .RunAsync(CancellationToken.None, diagnosticsForm.AppendLineSafe)
                     .ConfigureAwait(true);
@@ -1257,6 +1266,7 @@ namespace FaviconExtractor
             PwEntry selectedEntry,
             IReadOnlyList<FaviconCandidate> candidates,
             Uri pageUri,
+            string iconName,
             CancellationToken userCancellationToken,
             CancellationToken cancellationToken,
             StringBuilder sb,
@@ -1371,6 +1381,7 @@ namespace FaviconExtractor
                         sourceBytes,
                         candidate.TypeAttribute,
                         candidate.IconUri.AbsoluteUri,
+                        iconName,
                         cancellationToken).ConfigureAwait(true);
                     normalizeAssignStopwatch.Stop();
                     ReportStatus(onStatus, "Candidate #" + (i + 1) + " normalize/assign completed (" + normalizeAssignStopwatch.ElapsedMilliseconds + "ms).");
@@ -1491,6 +1502,7 @@ namespace FaviconExtractor
                                     sourceBytes,
                                     candidate.TypeAttribute,
                                     candidate.IconUri.AbsoluteUri,
+                                    iconName,
                                     cancellationToken).ConfigureAwait(true);
                                 normalizeAssignStopwatch.Stop();
                                 ReportStatus(onStatus, "Rescue candidate #" + (i + 1) + " normalize/assign completed (" + normalizeAssignStopwatch.ElapsedMilliseconds + "ms).");
@@ -1615,6 +1627,7 @@ namespace FaviconExtractor
                                 sourceBytes,
                                 candidate.TypeAttribute,
                                 candidate.IconUri.AbsoluteUri,
+                                iconName,
                                 cancellationToken).ConfigureAwait(true);
                             normalizeAssignStopwatch.Stop();
                             ReportStatus(onStatus, "Rescue candidate #" + (i + 1) + " normalize/assign completed (" + normalizeAssignStopwatch.ElapsedMilliseconds + "ms).");
@@ -1668,6 +1681,7 @@ namespace FaviconExtractor
             byte[] sourceBytes,
             string typeAttribute,
             string iconUrl,
+            string iconName,
             CancellationToken cancellationToken)
         {
             // Intentionally run normalization and icon assignment off the UI thread.
@@ -1688,7 +1702,7 @@ namespace FaviconExtractor
                 PwUuid assignedUuid;
                 try
                 {
-                    assignedUuid = KeePassIconAssigner.AssignNormalizedPngToEntry(database, selectedEntry, normalizedPng);
+                    assignedUuid = KeePassIconAssigner.AssignNormalizedPngToEntry(database, selectedEntry, normalizedPng, iconName);
                 }
                 catch (Exception ex)
                 {
@@ -1733,10 +1747,14 @@ namespace FaviconExtractor
             }
 
             ReportStatus(onStatus, "Assigning normalized Android app icon...");
+            string iconName = System.Text.RegularExpressions.Regex.IsMatch(packageName, @"\A[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+\z")
+                ? packageName
+                : null;
             AssignmentExecutionResult assignedResult = await ExecuteAssignNormalizedPngAsync(
                 database,
                 targetEntry,
                 lookup.IconBytes,
+                iconName,
                 cancellationToken).ConfigureAwait(true);
 
             if (!suppressEntrySelectionRefresh)
@@ -1752,6 +1770,7 @@ namespace FaviconExtractor
             PwDatabase database,
             PwEntry selectedEntry,
             byte[] normalizedPng,
+            string iconName,
             CancellationToken cancellationToken)
         {
             return await System.Threading.Tasks.Task.Run(() =>
@@ -1762,7 +1781,7 @@ namespace FaviconExtractor
                     throw new InvalidOperationException("Normalized Android app icon is empty.");
                 }
 
-                PwUuid assignedUuid = KeePassIconAssigner.AssignNormalizedPngToEntry(database, selectedEntry, normalizedPng);
+                PwUuid assignedUuid = KeePassIconAssigner.AssignNormalizedPngToEntry(database, selectedEntry, normalizedPng, iconName);
                 cancellationToken.ThrowIfCancellationRequested();
                 return new AssignmentExecutionResult
                 {

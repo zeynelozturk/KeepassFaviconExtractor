@@ -5,6 +5,8 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using KeePassLib;
+using KeePassLib.Keys;
+using KeePassLib.Serialization;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace FaviconExtractor
@@ -391,6 +393,124 @@ namespace FaviconExtractor
             Assert.AreEqual(1, database.CustomIcons.Count);
             Assert.IsTrue(entry1.CustomIconUuid.Equals(first));
             Assert.IsTrue(entry2.CustomIconUuid.Equals(second));
+        }
+
+        [TestMethod]
+        [DataRow(0x00040000u, false)]
+        [DataRow(0x00040001u, true)]
+        [DataRow(0u, false)]
+        public void AssignNormalizedPngToEntry_NamesOnlyNewIconsInSavedKdbx41(uint version, bool expectName)
+        {
+            string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".kdbx");
+            var database = new PwDatabase();
+            database.New(IOConnectionInfo.FromPath(path), new CompositeKey());
+            try
+            {
+                if (expectName) database.RootGroup.Tags.Add("requires-4.1");
+                if (version != 0) database.Save(null);
+                if (version != 0) Assert.AreEqual(version, BitConverter.ToUInt32(File.ReadAllBytes(path), 8));
+
+                byte[] png = CreatePngBytes(16, 16, Color.Blue);
+                PwUuid first = KeePassIconAssigner.AssignNormalizedPngToEntry(database, new PwEntry(true, true),
+                    png, "sub.example.com");
+                PwCustomIcon icon = database.CustomIcons.Single();
+                Assert.AreEqual(expectName ? "sub.example.com" : string.Empty, icon.Name);
+                Assert.AreEqual(expectName, icon.LastModificationTime.HasValue);
+                StringAssert.Contains(KeePassIconAssigner.DescribeIconNaming(database),
+                    expectName ? "is enabled" : "is disabled");
+
+                DateTime? modified = icon.LastModificationTime;
+                PwUuid second = KeePassIconAssigner.AssignNormalizedPngToEntry(database, new PwEntry(true, true),
+                    png, "other.example.com");
+                Assert.AreEqual(first, second);
+                Assert.AreEqual(1, database.CustomIcons.Count);
+                Assert.AreEqual(expectName ? "sub.example.com" : string.Empty, icon.Name);
+                Assert.AreEqual(modified, icon.LastModificationTime);
+            }
+            finally
+            {
+                database.Close();
+                File.Delete(path);
+            }
+        }
+
+        [TestMethod]
+        public void IconNaming_FollowsPrimarySaveAsAndRejectsReplacedOrUnsavedFiles()
+        {
+            string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".kdbx");
+            string copy = path + ".copy";
+            var db = new PwDatabase();
+            try
+            {
+                db.New(IOConnectionInfo.FromPath(path), new CompositeKey());
+                db.Save(null);
+                db.RootGroup.Tags.Add("requires-4.1");
+                db.SaveAs(IOConnectionInfo.FromPath(copy), false, null);
+                AssertNaming(db, false, Color.Red);
+
+                File.Copy(copy, path, true);
+                AssertNaming(db, false, Color.Green);
+                db.SaveAs(IOConnectionInfo.FromPath(copy), true, null);
+                AssertNaming(db, true, Color.Blue);
+
+                db.Close();
+                db.New(IOConnectionInfo.FromPath(copy), new CompositeKey());
+                AssertNaming(db, false, Color.Yellow);
+            }
+            finally
+            {
+                db.Close();
+                File.Delete(path);
+                File.Delete(copy);
+            }
+        }
+
+        [TestMethod]
+        public void IconNaming_RejectsUnavailableOrCorruptedFilesAfterOpen()
+        {
+            string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".kdbx");
+            var db = new PwDatabase();
+            try
+            {
+                db.New(IOConnectionInfo.FromPath(path), new CompositeKey());
+                db.RootGroup.Tags.Add("requires-4.1");
+                db.Save(null);
+                db.Close();
+                db.Open(IOConnectionInfo.FromPath(path), new CompositeKey(), null);
+                AssertNaming(db, true, Color.Blue);
+                using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))
+                    AssertNaming(db, false, Color.Red);
+
+                db.IOConnectionInfo.Path = "https://example.org/test.kdbx";
+                AssertNaming(db, false, Color.Green);
+                db.IOConnectionInfo.Path = path;
+                byte[] bytes = File.ReadAllBytes(path);
+                bytes[bytes.Length - 1] ^= 1;
+                File.WriteAllBytes(path, bytes);
+                AssertNaming(db, false, Color.Yellow);
+                File.WriteAllBytes(path, bytes.Take(12).ToArray());
+                AssertNaming(db, false, Color.Purple);
+                File.Delete(path);
+                AssertNaming(db, false, Color.Orange);
+            }
+            finally
+            {
+                db.Close();
+                File.Delete(path);
+            }
+        }
+
+        private static void AssertNaming(PwDatabase db, bool enabled, Color color)
+        {
+            var entry = new PwEntry(true, true);
+            var uuid = KeePassIconAssigner.AssignNormalizedPngToEntry(db, entry,
+                CreatePngBytes(16, 16, color), "sub.example.com");
+            Assert.AreEqual(uuid, entry.CustomIconUuid);
+            var icon = db.CustomIcons.Single(i => i.Uuid.Equals(uuid));
+            Assert.AreEqual(enabled ? "sub.example.com" : string.Empty, icon.Name);
+            Assert.AreEqual(enabled, icon.LastModificationTime.HasValue);
+            StringAssert.Contains(KeePassIconAssigner.DescribeIconNaming(db),
+                enabled ? "is enabled" : "is disabled");
         }
 
         [TestMethod]
