@@ -16,12 +16,16 @@ jobs:
         shell: powershell
         run: .\scripts\bootstrap-keepass.ps1
 
+      - name: Download native WebP build dependencies
+        shell: powershell
+        run: .\scripts\bootstrap-native-webp.ps1
+
       - name: Build plugin DLL
         shell: powershell
         run: |
           msbuild .\KeepassFaviconExtractor.csproj /restore `
             /p:RestorePackagesConfig=true "/p:SolutionDir=$env:GITHUB_WORKSPACE" `
-            /p:Configuration=Release /p:PackagePluginOnBuild=false /p:SkipNativeWebpCheck=true
+            /p:Configuration=Release /p:PackagePluginOnBuild=false
 
       - name: Upload unsigned plugin DLL
         uses: actions/upload-artifact@v7
