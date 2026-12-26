@@ -97,6 +97,8 @@ referenced by entries, groups, or entry history.
 - Some response reads use explicit size caps (`MaxHtmlReadBytes`, `MaxPlaceholderHashReadBytes`)
   to reduce memory-risk from oversized responses.
 
+See the [Code Signing Policy](CODE_SIGNING.md) for the status and scope of release signing.
+
 ## Licensing and Third-Party Notices
 
 - This project is licensed under GPL-3.0. See [LICENSE](LICENSE).

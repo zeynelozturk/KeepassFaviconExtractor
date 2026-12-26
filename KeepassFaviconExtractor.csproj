@@ -129,6 +129,7 @@
     <None Include="AGENTS.md" />
     <None Include="app.config" />
     <None Include="Assets\FaviconExtractor_screenshot.webp" />
+    <None Include="CODE_SIGNING.md" />
     <None Include="DEVELOPMENT.md" />
     <None Include="Directory.Build.targets" />
     <None Include="native\THIRD-PARTY-NOTICES.txt" />
