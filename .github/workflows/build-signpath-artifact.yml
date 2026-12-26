@@ -1,0 +1,31 @@
+name: Build SignPath artifact
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v6
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Download KeePass build reference
+        shell: powershell
+        run: .\scripts\bootstrap-keepass.ps1
+
+      - name: Build plugin DLL
+        shell: powershell
+        run: >-
+          msbuild .\KeepassFaviconExtractor.csproj /restore
+          /p:RestorePackagesConfig=true /p:Configuration=Release
+          /p:PackagePluginOnBuild=false /p:SkipNativeWebpCheck=true
+
+      - name: Upload unsigned plugin DLL
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-favicon-extractor
+          path: bin/Release/FaviconExtractor.dll
+          if-no-files-found: error
