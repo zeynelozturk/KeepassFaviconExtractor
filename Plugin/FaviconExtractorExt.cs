@@ -22,9 +22,11 @@ namespace FaviconExtractor
     {
         internal const string AutoNameKey = "FaviconExtractor.AutoNameIcons";
         internal const string CloseCountdownKey = "FaviconExtractor.CloseCountdownSeconds";
+        internal const string ExternalServicesKey = "FaviconExtractor.UseExternalServices";
         private const int DefaultCloseCountdown = 3;
         private const int MaxCloseCountdown = 60;
         private bool AutoNameIcons => host.CustomConfig.GetBool(AutoNameKey, true);
+        private bool UseExternalServices => host.CustomConfig.GetBool(ExternalServicesKey, true);
 
         private int CloseCountdownSeconds
         {
@@ -398,9 +400,10 @@ namespace FaviconExtractor
             var status = new Progress<string>(line => { if (!form.IsDisposed && !token.IsCancellationRequested) form.SetStatus(line); });
             try
             {
+                bool useExternalServices = UseExternalServices;
                 var result = await Task.Run(() => workflows.SearchAlternatives(url, directImage,
                     icon => ((IProgress<PreparedIcon>)icons).Report(icon),
-                    line => ((IProgress<string>)status).Report(line), token), token);
+                    line => ((IProgress<string>)status).Report(line), token, useExternalServices), token);
                 if (!form.IsDisposed && !token.IsCancellationRequested) form.CompleteSearch(result);
             }
             catch (OperationCanceledException) { }
@@ -1058,7 +1061,7 @@ namespace FaviconExtractor
             else
             {
                 onStatus?.Invoke("Searching icon candidates...");
-                result = await workflows.Discover(entryUrl, cancellationToken, onStatus)
+                result = await workflows.Discover(entryUrl, cancellationToken, onStatus, UseExternalServices)
                     .ConfigureAwait(true);
             }
 
@@ -1192,7 +1195,8 @@ namespace FaviconExtractor
         {
             var config = host.CustomConfig;
             return new OptionsForm(AutoNameIcons, enabled => config.SetBool(AutoNameKey, enabled),
-                CloseCountdownSeconds, seconds => config.SetLong(CloseCountdownKey, seconds));
+                CloseCountdownSeconds, seconds => config.SetLong(CloseCountdownKey, seconds),
+                UseExternalServices, useExternal => config.SetBool(ExternalServicesKey, useExternal));
         }
 
         private Icon GetDialogIcon()
@@ -1385,7 +1389,7 @@ namespace FaviconExtractor
 
             if (assigned)
             {
-                bool shouldPostAssignmentRescue = ShouldAttemptPostAssignmentRescue(
+                bool shouldPostAssignmentRescue = UseExternalServices && ShouldAttemptPostAssignmentRescue(
                     attemptedHtmlCandidate,
                     pageUri,
                     assignedCandidate,
@@ -1531,7 +1535,7 @@ namespace FaviconExtractor
                 return AssignmentAttemptResult.SuccessResult(assignedNormalizedPngBytes);
             }
 
-            if (ShouldAttemptExternalRescue(attemptedHtmlCandidate, pageUri))
+            if (UseExternalServices && ShouldAttemptExternalRescue(attemptedHtmlCandidate, pageUri))
             {
                 ReportStatus(onStatus, "Checking rescue candidates...");
                 List<FaviconCandidate> rescueCandidates = await TryDiscoverExternalRescueCandidatesAsync(pageUri, cancellationToken, sb, onStatus).ConfigureAwait(true);
@@ -2923,7 +2927,8 @@ namespace FaviconExtractor
             private readonly Button run = new Button { Text = "Run diagnostics", AutoSize = true };
             private CancellationTokenSource running;
 
-            internal OptionsForm(bool enabled, Action<bool> save, int countdownSeconds, Action<int> saveCountdown)
+            internal OptionsForm(bool enabled, Action<bool> save, int countdownSeconds, Action<int> saveCountdown,
+                bool useExternalServices, Action<bool> saveExternalServices)
             {
                 Text = "Favicon Extractor Options";
                 StartPosition = FormStartPosition.CenterParent;
@@ -2931,7 +2936,7 @@ namespace FaviconExtractor
                 MinimizeBox = false;
                 AutoScaleMode = AutoScaleMode.Font;
                 ClientSize = new Size(600, 340);
-                MinimumSize = new Size(460, 280);
+                MinimumSize = new Size(500, 280);
                 Padding = new Padding(10);
 
                 var tabs = new TabControl { Dock = DockStyle.Fill };
@@ -2969,7 +2974,14 @@ namespace FaviconExtractor
                     AutoSize = true, Anchor = AnchorStyles.Left, Text = "seconds (0 keeps it open)"
                 });
 
+                var externalServices = new CheckBox
+                {
+                    Text = "Use external favicon services",
+                    Checked = useExternalServices, Dock = DockStyle.Bottom, AutoSize = true
+                };
+                externalServices.CheckedChanged += (_, __) => saveExternalServices(externalServices.Checked);
                 general.Controls.Add(description);
+                general.Controls.Add(externalServices);
                 general.Controls.Add(countdownRow);
                 general.Controls.Add(naming);
 
@@ -2997,10 +3009,9 @@ namespace FaviconExtractor
                 var projectInfo = new FlowLayoutPanel { AutoSize = true, Anchor = AnchorStyles.Left, WrapContents = false };
                 var version = typeof(FaviconExtractorExt).Assembly.GetName().Version;
                 projectInfo.Controls.Add(new Label { AutoSize = true, Text = "Version " + version });
-                var github = new LinkLabel { AutoSize = true, Text = "GitHub" };
-                github.LinkClicked += (_, __) => WinUtil.OpenUrl(
-                    "https://github.com/zeynelozturk/KeepassFaviconExtractor", null, false);
-                projectInfo.Controls.Add(github);
+                const string projectUrl = "https://github.com/zeynelozturk/KeepassFaviconExtractor";
+                projectInfo.Controls.Add(CreateProjectLink("GitHub", projectUrl));
+                projectInfo.Controls.Add(CreateProjectLink("Report an Issue", projectUrl + "/issues/new"));
 
                 var actions = new FlowLayoutPanel
                 {
@@ -3022,6 +3033,13 @@ namespace FaviconExtractor
                 CancelButton = close;
                 Controls.Add(tabs);
                 Controls.Add(footer);
+            }
+
+            private static LinkLabel CreateProjectLink(string text, string url)
+            {
+                var link = new LinkLabel { AutoSize = true, Text = text };
+                link.LinkClicked += (_, __) => WinUtil.OpenUrl(url, null, false);
+                return link;
             }
 
             private async void RunDiagnostics(object sender, EventArgs e)

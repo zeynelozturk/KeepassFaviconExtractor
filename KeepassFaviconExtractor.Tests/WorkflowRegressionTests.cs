@@ -105,10 +105,10 @@ namespace FaviconExtractor
                 Database.New(new IOConnectionInfo(), new CompositeKey());
                 Services = new FaviconWorkflowServices
                 {
-                    Discover = (url, token, status) => Task.FromResult(Discovery(Candidate("default"))),
+                    Discover = (url, token, status, external) => Task.FromResult(Discovery(Candidate("default"))),
                     Download = (uri, token, strict) => Task.FromResult(Png(Color.Green)),
                     DiscoverRescue = (uri, token) => Task.FromResult(new List<FaviconCandidate>()),
-                    SearchAlternatives = (url, direct, result, status, token) => Task.FromResult(new AlternativeIconSearchResult()),
+                    SearchAlternatives = (url, direct, result, status, token, external) => Task.FromResult(new AlternativeIconSearchResult()),
                     RefreshIcons = entry => Refreshed.Add(entry)
                 };
                 Plugin = new FaviconExtractorExt(Services);
@@ -181,7 +181,7 @@ namespace FaviconExtractor
                     byte[] replacement = Png(Color.Blue);
                     var stored = KeePassIconAssigner.AssignNormalizedPngToEntry(f.Database, other, replacement);
                     bool canceled = false;
-                    f.Services.SearchAlternatives = async (url, direct, result, status, token) =>
+                    f.Services.SearchAlternatives = async (url, direct, result, status, token, external) =>
                     {
                         result(new PreparedIcon(Candidate("replacement"), replacement, new Size(64, 64)));
                         try { await Task.Delay(Timeout.Infinite, token); }
@@ -219,7 +219,7 @@ namespace FaviconExtractor
                     var target = f.Entry("target");
                     var old = KeePassIconAssigner.AssignNormalizedPngToEntry(f.Database, target, Png(Color.Red));
                     f.Database.Modified = false;
-                    f.Services.SearchAlternatives = (url, direct, result, status, token) =>
+                    f.Services.SearchAlternatives = (url, direct, result, status, token, external) =>
                     {
                         result(new PreparedIcon(Candidate("replacement"), Png(Color.Blue), null));
                         return Task.FromResult(new AlternativeIconSearchResult { Count = 1 });
@@ -253,7 +253,7 @@ namespace FaviconExtractor
                     var old = KeePassIconAssigner.AssignNormalizedPngToEntry(f.Database, target, Png(Color.Red));
                     f.Database.Modified = false;
                     bool started = false, canceled = false;
-                    f.Services.SearchAlternatives = async (url, direct, result, status, token) =>
+                    f.Services.SearchAlternatives = async (url, direct, result, status, token, external) =>
                     {
                         started = true;
                         try { await Task.Delay(Timeout.Infinite, token); }
@@ -278,7 +278,7 @@ namespace FaviconExtractor
                     Assert.IsFalse(f.Database.Modified);
                     f.AssertIdle();
 
-                    f.Services.SearchAlternatives = (url, direct, result, status, token) => Task.FromResult(new AlternativeIconSearchResult());
+                    f.Services.SearchAlternatives = (url, direct, result, status, token, external) => Task.FromResult(new AlternativeIconSearchResult());
                     Task second = f.Choose(target);
                     var reopened = Field<IconChooserForm>(f.Plugin, "activeIconChooser");
                     Assert.IsNotNull(reopened);
@@ -310,7 +310,7 @@ namespace FaviconExtractor
                     var target = f.Entry("target");
                     var old = KeePassIconAssigner.AssignNormalizedPngToEntry(f.Database, target, Png(Color.Red));
                     bool started = false, canceled = false;
-                    f.Services.SearchAlternatives = async (url, direct, result, status, token) =>
+                    f.Services.SearchAlternatives = async (url, direct, result, status, token, external) =>
                     {
                         started = true;
                         try { await Task.Delay(Timeout.Infinite, token); }
@@ -350,19 +350,26 @@ namespace FaviconExtractor
                     CollectionAssert.DoesNotContain(items, "Diagnostics");
                     var config = Field<IPluginHost>(f.Plugin, "host").CustomConfig;
                     const string key = FaviconExtractorExt.AutoNameKey;
+                    const string externalKey = FaviconExtractorExt.ExternalServicesKey;
                     string original = config.GetString(key);
+                    string originalExternal = config.GetString(externalKey);
                     try
                     {
                         config.SetString(key, null);
+                        config.SetString(externalKey, null);
                         using (var form = f.Plugin.CreateOptionsForm())
                         {
                             var tabs = form.Controls.OfType<TabControl>().Single();
                             Assert.AreEqual("General", tabs.TabPages[0].Text);
                             Assert.AreEqual("Diagnostics", tabs.TabPages[1].Text);
-                            var naming = tabs.TabPages[0].Controls.OfType<CheckBox>().Single();
+                            var naming = tabs.TabPages[0].Controls.OfType<CheckBox>().Single(box => box.Text.StartsWith("Automatically name"));
                             var status = tabs.TabPages[1].Controls.OfType<FlowLayoutPanel>().Single()
                                 .Controls.OfType<Label>().Single();
                             Assert.IsTrue(naming.Checked);
+                            var external = tabs.TabPages[0].Controls.OfType<CheckBox>()
+                                .Single(box => box.Text == "Use external favicon services");
+                            Assert.IsTrue(external.Checked);
+                            external.Checked = false;
                             StringAssert.Contains(status.Text, "enabled");
                             naming.Checked = false;
                             StringAssert.Contains(status.Text, "disabled");
@@ -371,7 +378,9 @@ namespace FaviconExtractor
                         using (var form = f.Plugin.CreateOptionsForm())
                         {
                             var tabs = form.Controls.OfType<TabControl>().Single();
-                            Assert.IsFalse(tabs.TabPages[0].Controls.OfType<CheckBox>().Single().Checked);
+                            Assert.IsFalse(tabs.TabPages[0].Controls.OfType<CheckBox>().Single(box => box.Text.StartsWith("Automatically name")).Checked);
+                            Assert.IsFalse(tabs.TabPages[0].Controls.OfType<CheckBox>()
+                                .Single(box => box.Text == "Use external favicon services").Checked);
                         }
                         f.Select(f.Entry("direct", "https://img.example.test/icon.png"));
                         using (var status = f.StartExtraction())
@@ -382,7 +391,11 @@ namespace FaviconExtractor
                             Assert.IsFalse(icon.LastModificationTime.HasValue);
                         }
                     }
-                    finally { config.SetString(key, original); }
+                    finally
+                    {
+                        config.SetString(key, original);
+                        config.SetString(externalKey, originalExternal);
+                    }
                 }
             });
         }
@@ -396,7 +409,7 @@ namespace FaviconExtractor
                 {
                     var target = f.Entry("target");
                     var calls = new List<string>();
-                    f.Services.Discover = (url, token, status) => Task.FromResult(Discovery(Candidate("broken"), Candidate("working")));
+                    f.Services.Discover = (url, token, status, external) => Task.FromResult(Discovery(Candidate("broken"), Candidate("working")));
                     f.Services.Download = (uri, token, strict) =>
                     {
                         calls.Add(uri.AbsolutePath);
@@ -469,7 +482,7 @@ namespace FaviconExtractor
                     var broken = Candidate("broken", "html-link");
                     var calls = new List<string>();
                     int rescueCalls = 0;
-                    f.Services.Discover = (url, token, status) => Task.FromResult(Discovery(broken));
+                    f.Services.Discover = (url, token, status, external) => Task.FromResult(Discovery(broken));
                     f.Services.DiscoverRescue = (uri, token) =>
                     {
                         rescueCalls++;
@@ -576,7 +589,7 @@ namespace FaviconExtractor
                     var target = f.Entry("target");
                     var calls = new List<string>();
                     byte[] initial = Png(Color.Green), replacement = Png(Color.Blue);
-                    f.Services.Discover = (url, token, status) => Task.FromResult(Discovery(
+                    f.Services.Discover = (url, token, status, external) => Task.FromResult(Discovery(
                         Candidate("broken", "html-link", 500), Candidate("tiny", "html-link", 100, 16)));
                     f.Services.DiscoverRescue = (uri, token) => Task.FromResult(new List<FaviconCandidate> { Candidate("rescue", "external-test", 300) });
                     f.Services.Download = (uri, token, strict) =>

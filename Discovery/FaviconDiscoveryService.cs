@@ -26,7 +26,8 @@ namespace FaviconExtractor
             return await DiscoverAsync(inputUrl, cancellationToken, null).ConfigureAwait(false);
         }
 
-        public static async Task<HtmlFaviconDiscoveryResult> DiscoverAsync(string inputUrl, CancellationToken cancellationToken, Action<string> onStatus)
+        public static async Task<HtmlFaviconDiscoveryResult> DiscoverAsync(string inputUrl, CancellationToken cancellationToken,
+            Action<string> onStatus, bool useExternalServices = true)
         {
             Uri inputUri;
             if (!Uri.TryCreate(inputUrl, UriKind.Absolute, out inputUri) ||
@@ -35,18 +36,19 @@ namespace FaviconExtractor
                 throw new InvalidOperationException("The entry URL must be an absolute HTTP/HTTPS URL.");
             }
 
-            DiscoveryRunOutcome firstRun = await DiscoverSingleRunAsync(inputUrl, inputUri, cancellationToken).ConfigureAwait(false);
+            DiscoveryRunOutcome firstRun = await DiscoverSingleRunAsync(inputUrl, inputUri, cancellationToken, useExternalServices).ConfigureAwait(false);
             if (ShouldRetryFromBeginning(firstRun.Result, firstRun.TimedOut, firstRun.HadRequestTimeout))
             {
                 AppendStatus(onStatus, "Transient timeout detected, retrying discovery (1/1)...");
-                DiscoveryRunOutcome secondRun = await DiscoverSingleRunAsync(inputUrl, inputUri, cancellationToken).ConfigureAwait(false);
+                DiscoveryRunOutcome secondRun = await DiscoverSingleRunAsync(inputUrl, inputUri, cancellationToken, useExternalServices).ConfigureAwait(false);
                 return secondRun.Result;
             }
 
             return firstRun.Result;
         }
 
-        private static async Task<DiscoveryRunOutcome> DiscoverSingleRunAsync(string inputUrl, Uri inputUri, CancellationToken cancellationToken)
+        private static async Task<DiscoveryRunOutcome> DiscoverSingleRunAsync(string inputUrl, Uri inputUri,
+            CancellationToken cancellationToken, bool useExternalServices)
         {
             HtmlFaviconDiscoveryResult level1Result = null;
             string level1Error = null;
@@ -92,7 +94,7 @@ namespace FaviconExtractor
                     }
                 }
 
-                if (ShouldTryExternalFallback(level1Result != null ? level1Result.Candidates : null) && !timedOut)
+                if (useExternalServices && !timedOut && ShouldTryExternalFallback(level1Result?.Candidates))
                 {
                     try
                     {
@@ -115,7 +117,7 @@ namespace FaviconExtractor
                     }
                 }
 
-                if (ShouldTryLogoFallback(mergedCandidates) && !timedOut)
+                if (useExternalServices && !timedOut && ShouldTryLogoFallback(mergedCandidates))
                 {
                     try
                     {
@@ -198,7 +200,9 @@ namespace FaviconExtractor
                 {
                     discoveryNote = hadRequestTimeout
                         ? "Request timed out before discovery completed."
-                        : "No candidates from Level 1, well-known probes, external favicon services, or logo fallback.";
+                        : useExternalServices
+                            ? "No candidates from Level 1, well-known probes, external favicon services, or logo fallback."
+                            : "No candidates from Level 1 or well-known probes.";
                 }
 
                 HtmlFaviconDiscoveryResult result = new HtmlFaviconDiscoveryResult

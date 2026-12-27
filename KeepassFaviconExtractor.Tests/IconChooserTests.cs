@@ -69,6 +69,19 @@ namespace FaviconExtractor
         }
 
         [TestMethod]
+        public async Task Search_SkipsExternalProvidersWhenDisabled()
+        {
+            var sources = Sources();
+            sources.External = (uri, token) => throw new AssertFailedException("External favicon lookup ran.");
+            sources.Logo = (uri, token) => throw new AssertFailedException("External logo lookup ran.");
+            var result = await AlternativeIconSearch.SearchAsync("https://example.test", false,
+                _ => { }, _ => { }, CancellationToken.None, sources, useExternalServices: false);
+
+            Assert.AreEqual(2, result.Count);
+            Assert.AreEqual(0, result.FailedSources);
+        }
+
+        [TestMethod]
         public async Task Search_DeduplicatesNormalizedContentAcrossProviders()
         {
             var sources = Sources();

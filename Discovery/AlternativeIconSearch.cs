@@ -30,7 +30,8 @@ namespace FaviconExtractor
         internal static readonly TimeSpan SearchTimeout = TimeSpan.FromSeconds(45);
 
         public static async Task<AlternativeIconSearchResult> SearchAsync(string url, bool directImage,
-            Action<PreparedIcon> onResult, Action<string> onStatus, CancellationToken token, AlternativeIconSources sources = null)
+            Action<PreparedIcon> onResult, Action<string> onStatus, CancellationToken token,
+            AlternativeIconSources sources = null, bool useExternalServices = true)
         {
             sources = sources ?? new AlternativeIconSources();
             Uri uri;
@@ -80,23 +81,29 @@ namespace FaviconExtractor
                             pageUri = html.PageUri ?? uri;
                             await prepare((html.Candidates ?? new List<FaviconCandidate>()).Take(8), sourceToken).ConfigureAwait(false);
                         }, searchToken, result, sources.SourceTimeout).ConfigureAwait(false);
-                        await RunSourceAsync(async sourceToken =>
+                        if (useExternalServices)
                         {
-                            onStatus("Checking favicon services…");
-                            await prepare((await sources.External(pageUri, sourceToken).ConfigureAwait(false))
-                                .OrderByDescending(c => c.Score).Take(8), sourceToken).ConfigureAwait(false);
-                        }, searchToken, result, sources.SourceTimeout).ConfigureAwait(false);
+                            await RunSourceAsync(async sourceToken =>
+                            {
+                                onStatus("Checking favicon services…");
+                                await prepare((await sources.External(pageUri, sourceToken).ConfigureAwait(false))
+                                    .OrderByDescending(c => c.Score).Take(8), sourceToken).ConfigureAwait(false);
+                            }, searchToken, result, sources.SourceTimeout).ConfigureAwait(false);
+                        }
                         await RunSourceAsync(async sourceToken =>
                         {
                             onStatus("Checking common icon locations…");
                             await prepare(await sources.WellKnown(new List<Uri> { uri, pageUri },
                                 FaviconDiscoveryPreferences.MaxFallbackRequestsPerLookup, sourceToken).ConfigureAwait(false), sourceToken).ConfigureAwait(false);
                         }, searchToken, result, sources.SourceTimeout).ConfigureAwait(false);
-                        await RunSourceAsync(async sourceToken =>
+                        if (useExternalServices)
                         {
-                            onStatus("Checking logo alternatives…");
-                            await prepare(new[] { await sources.Logo(pageUri, sourceToken).ConfigureAwait(false) }, sourceToken).ConfigureAwait(false);
-                        }, searchToken, result, sources.SourceTimeout).ConfigureAwait(false);
+                            await RunSourceAsync(async sourceToken =>
+                            {
+                                onStatus("Checking logo alternatives…");
+                                await prepare(new[] { await sources.Logo(pageUri, sourceToken).ConfigureAwait(false) }, sourceToken).ConfigureAwait(false);
+                            }, searchToken, result, sources.SourceTimeout).ConfigureAwait(false);
+                        }
                     }
                 }
                 catch (OperationCanceledException)
