@@ -13,6 +13,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using FaviconExtractor.Networking;
 using KeePass.Plugins;
+using KeePass.Util;
 using KeePassLib;
 
 namespace FaviconExtractor
@@ -2958,13 +2959,31 @@ namespace FaviconExtractor
                 FormClosed += (_, __) => running?.Cancel();
 
                 var close = new Button { Text = "Close", AutoSize = true, DialogResult = DialogResult.Cancel };
-                var footer = new FlowLayoutPanel
+                var projectInfo = new FlowLayoutPanel { AutoSize = true, Anchor = AnchorStyles.Left, WrapContents = false };
+                var version = typeof(FaviconExtractorExt).Assembly.GetName().Version;
+                projectInfo.Controls.Add(new Label { AutoSize = true, Text = "Version " + version });
+                var github = new LinkLabel { AutoSize = true, Text = "GitHub" };
+                github.LinkClicked += (_, __) => WinUtil.OpenUrl(
+                    "https://github.com/zeynelozturk/KeepassFaviconExtractor", null, false);
+                projectInfo.Controls.Add(github);
+
+                var actions = new FlowLayoutPanel
                 {
-                    Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.RightToLeft,
-                    Padding = new Padding(0, 6, 0, 0)
+                    AutoSize = true, Anchor = AnchorStyles.Right, FlowDirection = FlowDirection.RightToLeft,
+                    WrapContents = false
                 };
-                footer.Controls.Add(close);
-                footer.Controls.Add(new Label { AutoSize = true, Anchor = AnchorStyles.Left, Text = "Changes apply immediately." });
+                actions.Controls.Add(close);
+                actions.Controls.Add(new Label { AutoSize = true, Anchor = AnchorStyles.Left, Text = "Changes apply immediately." });
+
+                var footer = new TableLayoutPanel
+                {
+                    Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(0, 6, 0, 0),
+                    ColumnCount = 2, RowCount = 1
+                };
+                footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+                footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+                footer.Controls.Add(projectInfo, 0, 0);
+                footer.Controls.Add(actions, 1, 0);
                 CancelButton = close;
                 Controls.Add(tabs);
                 Controls.Add(footer);
