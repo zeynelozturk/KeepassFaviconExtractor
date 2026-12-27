@@ -1,4 +1,4 @@
-### Native libwebp dependency
+# Native libwebp dependency
 
 This project uses native **libwebp** libraries for WebP image support.
 
@@ -7,10 +7,10 @@ The project provides prebuilt native libwebp binaries for Windows and other plat
 
 The binaries are built from the official [WebP/libwebp](https://github.com/webmproject/libwebp) project.
 
-If `native\\x86\\libwebp.dll`, `native\\x64\\libwebp.dll`, `native\\x86\\libsharpyuv.dll`, or `native\\x64\\libsharpyuv.dll` are missing, run:
+If `native\x86\libwebp.dll`, `native\x64\libwebp.dll`, `native\x86\libsharpyuv.dll`, or `native\x64\libsharpyuv.dll` are missing, run the following from the repository root.
 
 ```powershell
-.\\scripts\\bootstrap-native-webp.ps1
+.\scripts\bootstrap-native-webp.ps1
 ```
 
 The version used by a particular release of this project may change over time.

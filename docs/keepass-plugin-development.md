@@ -142,14 +142,7 @@ Do not cache the returned menu item.
 
 KeePass owns the returned menu item and may request it multiple times or place it in multiple locations.
 
-For FaviconExtractor, menu functionality can later be used for commands such as:
-
-- Fetch favicon
-- Refresh favicon
-- Fetch favicons for selected entries
-- Options
-
-The menu system should not be implemented until the core favicon functionality is working.
+FaviconExtractor uses this API for its Tools submenu and entry context-menu command.
 
 ## Assembly metadata
 
@@ -214,13 +207,11 @@ DLL advantages include:
 
 PLGX advantages include better compatibility with custom KeePass builds because KeePass can adjust its own reference before compiling the plugin.
 
-For the initial development of FaviconExtractor, use a normal DLL project.
-
-PLGX packaging can be considered later.
+FaviconExtractor ships both formats. See [Development Notes](../DEVELOPMENT.md#build-both-dll--plgx-release-artifacts) for build instructions.
 
 ## PLGX considerations
 
-If PLGX support is added later:
+The following constraints apply to PLGX builds.
 
 - PLGX supports C# only.
 - The compiler included with the .NET Framework supports at most C# 5.
@@ -230,19 +221,13 @@ If PLGX support is added later:
 - Project-to-project dependencies are not supported by PLGX.
 - Linked resources are not supported.
 
-These restrictions should not unnecessarily constrain the initial DLL development unless PLGX distribution is planned.
-
 ## Update checking
 
 KeePass supports plugin update checking.
 
 A plugin can override `UpdateUrl` to provide the HTTPS URL of a version-information file.
 
-Update checking is optional.
-
-Do not implement it until the plugin has a stable release process.
-
-If implemented, use HTTPS.
+FaviconExtractor uses this API to publish release version information. See [KeePass update checking](../DEVELOPMENT.md#keepass-update-checking) for the release procedure.
 
 ## Security and compatibility principles
 
@@ -256,20 +241,3 @@ For this project:
 6. Do not cache KeePass menu items.
 7. Avoid depending on undocumented KeePass internals when the public plugin API is sufficient.
 8. Keep the core favicon functionality independent from KeePass UI code where possible.
-
-## Initial implementation strategy
-
-Start with the smallest valid KeePass plugin:
-
-1. Create the .NET Framework class library.
-2. Reference the official KeePass 2.61 `KeePass.exe`.
-3. Create `FaviconExtractorExt`.
-4. Implement `Initialize`.
-5. Implement `Terminate`.
-6. Set the required assembly metadata.
-7. Build the DLL.
-8. Load it into KeePass 2.61.
-9. Verify that KeePass recognizes and loads the plugin.
-10. Only then begin implementing favicon discovery.
-
-This establishes that the KeePass integration works before adding the considerably more complicated favicon functionality.

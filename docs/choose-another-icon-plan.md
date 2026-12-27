@@ -1,6 +1,6 @@
-# Choose another icon — approved plan
+# Choose another icon design notes
 
-Branch: `feature/choose-another-icon`, based on local `master`.
+This document records the original design for the shipped icon chooser. See the [usage guide](../README.md#choosing-another-icon) for current behavior.
 
 ## Goal and placement
 
@@ -57,15 +57,6 @@ Automatic extraction reuses preparation while preserving candidate order, fallba
 - Reuse normalized-icon deduplication on assignment. Browsing creates no database icons and deletes no old icons.
 - Inspect actual KeePass 2.61 source/assemblies for events, membership checks, history, and mutation behavior. Preserve the existing off-UI-thread assignment workaround.
 - The form owns and disposes preview Bitmaps. Search results hold managed bytes and metadata.
-
-## Implementation order
-
-1. Establish the feature branch and save the plan under docs.
-2. Extract preparation and verify automatic/rescue/batch behavior is preserved.
-3. Add bounded alternative discovery, deduplication, and cancellation.
-4. Add the chooser without database mutation before Apply.
-5. Wire Tools and the successful single-entry shortcut to one workflow.
-6. Run targeted tests and check the plugin in KeePass.
 
 ## Acceptance checks
 
