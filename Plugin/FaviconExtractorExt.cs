@@ -74,7 +74,7 @@ namespace FaviconExtractor
                     root.Image = icon;
                 }
 
-                root.DropDownItems.Add(CreateMenuItem("Extract website favicon", OnExtractFaviconClick));
+                root.DropDownItems.Add(CreateMenuItem("Extract website favicon", OnExtractFaviconClick, icon));
                 ToolStripMenuItem chooseItem = CreateMenuItem("Choose another icon…", OnChooseAnotherIconClick);
                 root.DropDownItems.Add(chooseItem);
                 root.DropDownOpening += (_, __) =>
@@ -86,7 +86,8 @@ namespace FaviconExtractor
                     chooseItem.ToolTipText = "Select one entry with an HTTP/HTTPS website or image URL. Android-only entries use automatic extraction.";
                 };
                 root.DropDownItems.Add(CreateMenuItem("Download missing database favicons...", OnDownloadMissingFaviconsClick));
-                root.DropDownItems.Add(CreateMenuItem("Options…", OnOptionsClick));
+                Image optionsIcon = host?.Resources?.GetObject("B16x16_Misc") as Image;
+                root.DropDownItems.Add(CreateMenuItem("Options…", OnOptionsClick, optionsIcon));
                 return root;
             }
 
