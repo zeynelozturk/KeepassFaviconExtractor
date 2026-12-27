@@ -21,7 +21,19 @@ namespace FaviconExtractor
     public sealed class FaviconExtractorExt : Plugin
     {
         internal const string AutoNameKey = "FaviconExtractor.AutoNameIcons";
+        internal const string CloseCountdownKey = "FaviconExtractor.CloseCountdownSeconds";
+        private const int DefaultCloseCountdown = 3;
+        private const int MaxCloseCountdown = 60;
         private bool AutoNameIcons => host.CustomConfig.GetBool(AutoNameKey, true);
+
+        private int CloseCountdownSeconds
+        {
+            get
+            {
+                long seconds = host.CustomConfig.GetLong(CloseCountdownKey, DefaultCloseCountdown);
+                return seconds >= 0 && seconds <= MaxCloseCountdown ? (int)seconds : DefaultCloseCountdown;
+            }
+        }
 
         private const string ChooserWidthKey = "FaviconExtractor.IconChooser.Width";
         private const string ChooserHeightKey = "FaviconExtractor.IconChooser.Height";
@@ -553,7 +565,11 @@ namespace FaviconExtractor
                                 statusForm.Close();
                                 _ = RunIconChooserAsync(runDatabase, selectedEntry, url);
                             });
-                        statusForm.MarkCompletedWithCountdown(3);
+                        int seconds = CloseCountdownSeconds;
+                        if (seconds == 0)
+                            statusForm.MarkCompleted();
+                        else
+                            statusForm.MarkCompletedWithCountdown(seconds);
                         return;
                     }
 
@@ -1175,7 +1191,8 @@ namespace FaviconExtractor
         internal OptionsForm CreateOptionsForm()
         {
             var config = host.CustomConfig;
-            return new OptionsForm(AutoNameIcons, enabled => config.SetBool(AutoNameKey, enabled));
+            return new OptionsForm(AutoNameIcons, enabled => config.SetBool(AutoNameKey, enabled),
+                CloseCountdownSeconds, seconds => config.SetLong(CloseCountdownKey, seconds));
         }
 
         private Icon GetDialogIcon()
@@ -2906,7 +2923,7 @@ namespace FaviconExtractor
             private readonly Button run = new Button { Text = "Run diagnostics", AutoSize = true };
             private CancellationTokenSource running;
 
-            internal OptionsForm(bool enabled, Action<bool> save)
+            internal OptionsForm(bool enabled, Action<bool> save, int countdownSeconds, Action<int> saveCountdown)
             {
                 Text = "Favicon Extractor Options";
                 StartPosition = FormStartPosition.CenterParent;
@@ -2935,7 +2952,25 @@ namespace FaviconExtractor
                         + Environment.NewLine + Environment.NewLine
                         + "Named icons require KDBX 4.1. Turn this off before downloading icons if you need to keep an older database format."
                 };
+                var countdown = new NumericUpDown
+                {
+                    Minimum = 0, Maximum = MaxCloseCountdown, Value = countdownSeconds,
+                    Width = 56, AccessibleName = "Icon found auto-close delay in seconds"
+                };
+                countdown.ValueChanged += (_, __) => saveCountdown((int)countdown.Value);
+                var countdownRow = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true };
+                countdownRow.Controls.Add(new Label
+                {
+                    AutoSize = true, Anchor = AnchorStyles.Left, Text = "Close the icon result after"
+                });
+                countdownRow.Controls.Add(countdown);
+                countdownRow.Controls.Add(new Label
+                {
+                    AutoSize = true, Anchor = AnchorStyles.Left, Text = "seconds (0 keeps it open)"
+                });
+
                 general.Controls.Add(description);
+                general.Controls.Add(countdownRow);
                 general.Controls.Add(naming);
 
                 var status = new Label { AutoSize = true, Anchor = AnchorStyles.Left };

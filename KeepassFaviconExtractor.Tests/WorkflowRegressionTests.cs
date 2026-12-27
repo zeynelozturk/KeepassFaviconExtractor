@@ -417,6 +417,47 @@ namespace FaviconExtractor
             });
         }
 
+        [DataTestMethod]
+        [DataRow(0)]
+        [DataRow(7)]
+        public void Options_ControlsSuccessfulExtractionAutoClose(int seconds)
+        {
+            Sta(() =>
+            {
+                using (var f = new Fixture())
+                {
+                    var config = Field<IPluginHost>(f.Plugin, "host").CustomConfig;
+                    const string key = FaviconExtractorExt.CloseCountdownKey;
+                    string original = config.GetString(key);
+                    try
+                    {
+                        config.SetString(key, null);
+                        using (var form = f.Plugin.CreateOptionsForm())
+                        {
+                            var tabs = form.Controls.OfType<TabControl>().Single();
+                            var countdown = tabs.TabPages[0].Controls.OfType<FlowLayoutPanel>().Single()
+                                .Controls.OfType<NumericUpDown>().Single();
+                            Assert.AreEqual(3m, countdown.Value);
+                            countdown.Value = seconds;
+                        }
+                        Assert.AreEqual((long)seconds, config.GetLong(key, -1));
+
+                        f.Select(f.Entry("direct", "https://img.example.test/icon.png"));
+                        using (var status = f.StartExtraction())
+                        {
+                            PumpUntil(() => !Field<bool>(f.Plugin, "isExtractRunning"));
+                            Assert.IsTrue(status.Visible);
+                            Assert.AreEqual(seconds, Field<int>(status, "countdownSeconds"));
+                            Assert.AreEqual(seconds > 0, Field<System.Windows.Forms.Timer>(status, "closeCountdownTimer").Enabled);
+                            Assert.IsTrue(Field<Button>(status, "closeButton").Enabled);
+                            Assert.IsTrue(Field<Button>(status, "chooseButton").Enabled);
+                        }
+                    }
+                    finally { config.SetString(key, original); }
+                }
+            });
+        }
+
         [TestMethod]
         public void AutomaticExtraction_FailedHtmlUsesExternalRescueAndSkipsRepeatedUrls()
         {
